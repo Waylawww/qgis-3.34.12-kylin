@@ -77,6 +77,25 @@ jobs:
           grep -qx 'GDAL_VERSION=3.9.3' scripts/deps/versions.env
           echo 'Qt 5.15.13 / GDAL 3.9.3 hard pin verified'
 
+      - name: Probe pinned source URLs
+        shell: bash
+        run: |
+          set +e
+          urls=(
+            'https://mirrors.aliyun.com/qt/archive/qt/5.15/5.15.13/single/qt-everywhere-opensource-src-5.15.13.tar.xz'
+            'https://repo.huaweicloud.com/qt/archive/qt/5.15/5.15.13/single/qt-everywhere-opensource-src-5.15.13.tar.xz'
+            'https://download.qt.io/archive/qt/5.15/5.15.13/single/qt-everywhere-opensource-src-5.15.13.tar.xz'
+            'https://download.osgeo.org/gdal/3.9.3/gdal-3.9.3.tar.gz'
+            'https://github.com/OSGeo/gdal/releases/download/v3.9.3/gdal-3.9.3.tar.gz'
+          )
+          for u in "${urls[@]}"; do
+            result="$(curl -fsSL -r 0-0 --connect-timeout 15 --max-time 60 \
+              -A 'Mozilla/5.0 qgis-kylin-build' \
+              -o /dev/null -w '%{http_code} %{size_download}' "$u" 2>&1)"
+            rc=$?
+            echo "url=$u rc=$rc result=$result"
+          done
+
       - name: Prepare persistent directories
         shell: bash
         run: |
