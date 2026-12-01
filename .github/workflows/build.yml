@@ -69,6 +69,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Enforce pinned Qt/GDAL versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qx 'QT_VERSION=5.15.13' scripts/deps/versions.env
+          grep -qx 'GDAL_VERSION=3.9.3' scripts/deps/versions.env
+          echo 'Qt 5.15.13 / GDAL 3.9.3 hard pin verified'
+
       - name: Prepare persistent directories
         shell: bash
         run: |

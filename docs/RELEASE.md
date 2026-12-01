@@ -1,6 +1,6 @@
 # QGIS 3.34.12 自包含构建（银河麒麟 V10 / 海光 C86） — 安装与使用说明
 
-本仓库产出的 RPM 将 QGIS 3.34.12 桌面版及其**全部**第三方依赖（Qt5、GDAL 3.5.3、PROJ、GEOS、Python 3.7 运行环境、桌面插件所需的 Python 包等）打包进单一前缀 `/opt/qgis-3.34.12`，**无需在目标机安装系统级 QGIS / Qt / GDAL**。
+本仓库产出的 RPM 将 QGIS 3.34.12 桌面版及其**全部**第三方依赖（Qt 5.15.13、GDAL 3.9.3、PROJ、GEOS、Python 3.7 运行环境、桌面插件所需的 Python 包等）打包进单一前缀 `/opt/qgis-3.34.12`，**无需在目标机安装系统级 QGIS / Qt / GDAL**。
 
 预编译 RPM 见 GitHub **Releases**（标签 `v3.34.12-kylin-1`）：
 https://github.com/Waylawww/qgis-3.34.12-kylin/releases/tag/v3.34.12-kylin-1

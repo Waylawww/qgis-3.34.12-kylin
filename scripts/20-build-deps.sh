@@ -35,6 +35,16 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 load_build_env
 source "${REPO_ROOT}/scripts/deps/versions.env"
 
+require_exact_version() {
+  local key="$1" expected="$2" actual="${!key:-}"
+  if [[ "$actual" != "$expected" ]]; then
+    die "硬性版本门禁失败：${key}=${actual:-<unset>}，要求 ${expected}"
+  fi
+  info "硬性版本门禁通过：${key}=${actual}"
+}
+require_exact_version QT_VERSION 5.15.13
+require_exact_version GDAL_VERSION 3.9.3
+
 JOBS="${QGIS_BUILD_JOBS:-6}"
 SRC="${CACHE_DIR}/src"
 BUILD="${WORK_DIR}/deps-build"
@@ -55,6 +65,16 @@ log "prefix=$DEPS_PREFIX jobs=$JOBS sysroot=$SYSROOT"
 log "缓存命中时跳过；FORCE_REBUILD_DEPS=${FORCE_REBUILD_DEPS:-false}"
 if [[ "${FORCE_REBUILD_DEPS:-false}" == "true" ]]; then
   rm -f "$STAMPS"/*.ok
+fi
+
+DEPS_VERSION_SIG="qt-${QT_VERSION}-gdal-${GDAL_VERSION}"
+DEPS_VERSION_SIG_FILE="${STAMPS}/qgis-deps-version.sig"
+OLD_DEPS_VERSION_SIG="unset"
+[[ -f "$DEPS_VERSION_SIG_FILE" ]] && OLD_DEPS_VERSION_SIG="$(cat "$DEPS_VERSION_SIG_FILE")"
+if [[ "$OLD_DEPS_VERSION_SIG" != "$DEPS_VERSION_SIG" ]]; then
+  info "依赖版本签名变化：${OLD_DEPS_VERSION_SIG} -> ${DEPS_VERSION_SIG}，清理全部 stamp 后重建"
+  rm -f "$STAMPS"/*.ok
+  printf '%s\n' "$DEPS_VERSION_SIG" > "$DEPS_VERSION_SIG_FILE"
 fi
 
 # --- 通用函数 --------------------------------------------------------------
@@ -1028,10 +1048,32 @@ with open(os.path.join(rep, 'deps-manifest.json'), 'w', encoding='utf-8') as f:
 print(json.dumps(data, ensure_ascii=False, indent=2))
 PY
 
+verify_hard_versions() {
+  local qmake_out gdal_out
+  qmake_out="$("$DEPS_PREFIX/bin/qmake" -v 2>&1 || true)"
+  gdal_out="$(LD_LIBRARY_PATH="$DEPS_PREFIX/lib:$DEPS_PREFIX/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    "$DEPS_PREFIX/bin/gdalinfo" --version 2>&1 || true)"
+  {
+    printf '%s\n' '--- qmake -v ---'
+    printf '%s\n' "$qmake_out"
+    printf '%s\n' '--- gdalinfo --version ---'
+    printf '%s\n' "$gdal_out"
+  } > "${REPORT_DIR}/hard-version-check.txt"
+  grep -Eq 'Qt version 5\.15\.13' <<<"$qmake_out" || {
+    warn "硬性版本产物校验失败：qmake 不是 Qt 5.15.13：${qmake_out//$'\n'/ | }"
+    return 1
+  }
+  grep -Eq 'GDAL 3\.9\.3' <<<"$gdal_out" || {
+    warn "硬性版本产物校验失败：gdalinfo 不是 GDAL 3.9.3：${gdal_out//$'\n'/ | }"
+    return 1
+  }
+  info "硬性版本产物校验通过：Qt 5.15.13 / GDAL 3.9.3"
+}
 if (( ${#FAILURES[@]} > 0 )); then
   die "依赖构建失败: ${FAILURES[*]}（完整日志见 dep-*.log）"
 fi
 if [[ ! -f "$DEPS_PREFIX/plugins/platforms/libqxcb.so" ]]; then
   die "依赖构建完成但缺 xcb 平台插件（真机桌面 GUI 不可用），见 deps-manifest.json / dep-qt.log"
 fi
+verify_hard_versions || die "硬性版本校验失败，拒绝继续构建 QGIS；证据见 ${REPORT_DIR}/hard-version-check.txt"
 info "BUILD DEPS PASS —— 全部依赖已安装到 $DEPS_PREFIX"

@@ -125,10 +125,10 @@ urls = {
     'codeload': 'https://codeload.github.com/qgis/QGIS/tar.gz/refs/tags/final-3_34_12',
     'raw_githubusercontent': 'https://raw.githubusercontent.com/qgis/QGIS/final-3_34_12/CMakeLists.txt',
     'qgis_org': 'https://download.qgis.org/downloads/qgis-3.34.12.tar.bz2',
-    'qt_download': 'https://download.qt.io/archive/qt/5.15/5.15.2/single/qt-everywhere-src-5.15.2.tar.xz',
+    'qt_download': 'https://download.qt.io/archive/qt/5.15/5.15.13/single/qt-everywhere-opensource-src-5.15.13.tar.xz',
     'proj_download': 'https://download.osgeo.org/proj/proj-8.2.1.tar.gz',
     'geos_download': 'https://download.osgeo.org/geos/geos-3.10.3.tar.bz2',
-    'gdal_download': 'https://download.osgeo.org/gdal/3.4.3/gdal-3.4.3.tar.gz',
+    'gdal_download': 'https://download.osgeo.org/gdal/3.9.3/gdal-3.9.3.tar.gz',
     'pypi': 'https://pypi.org/simple/sip/',
     'ghproxy': 'https://ghproxy.net/https://raw.githubusercontent.com/qgis/QGIS/final-3_34_12/CMakeLists.txt',
 }
