@@ -36,7 +36,12 @@ load_build_env
 source "${REPO_ROOT}/scripts/deps/versions.env"
 
 require_exact_version() {
-  local key="$1" expected="$2" actual="${!key:-}"
+  local key="$1" expected="$2" actual=""
+  case "$key" in
+    QT_VERSION) actual="${QT_VERSION:-}" ;;
+    GDAL_VERSION) actual="${GDAL_VERSION:-}" ;;
+    *) die "硬性版本门禁未知变量：${key}" ;;
+  esac
   if [[ "$actual" != "$expected" ]]; then
     die "硬性版本门禁失败：${key}=${actual:-<unset>}，要求 ${expected}"
   fi
