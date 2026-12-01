@@ -246,14 +246,17 @@ fetch() {
     warn "  缓存归档损坏，删除: $dest"
     rm -f "$dest" "$dest.ok"
   fi
-  local url
+  local url err
   for url in "$@"; do
+    err="${dest}.curl.err"
+    : > "$err"
     log "  下载 $url"
     if curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 \
          --speed-limit 10240 --speed-time 180 --max-time 3600 "$url" \
-         -o "${dest}.part" \
+         -o "${dest}.part" 2>"$err" \
        && [[ -s "${dest}.part" ]] \
        && [[ $(stat -c %s "${dest}.part") -gt 10000 ]]; then
+      rm -f "$err"
       mv -f "${dest}.part" "$dest"
       if ! validate_archive "$dest"; then
         warn "  归档不完整，丢弃并尝试下一个源: $url"
@@ -264,7 +267,8 @@ fetch() {
       return 0
     fi
     warn "  下载失败: $url"
-    rm -f "${dest}.part"
+    sed 's/^/    /' "$err" | tail -n 6 >&2 || true
+    rm -f "$err" "${dest}.part"
   done
   return 1
 }
