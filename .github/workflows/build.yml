@@ -81,6 +81,7 @@ jobs:
         shell: bash
         run: |
           set +e
+          curl --version | head -n 2
           urls=(
             'https://mirrors.aliyun.com/qt/archive/qt/5.15/5.15.13/single/qt-everywhere-opensource-src-5.15.13.tar.xz'
             'https://repo.huaweicloud.com/qt/archive/qt/5.15/5.15.13/single/qt-everywhere-opensource-src-5.15.13.tar.xz'
@@ -89,9 +90,8 @@ jobs:
             'https://github.com/OSGeo/gdal/releases/download/v3.9.3/gdal-3.9.3.tar.gz'
           )
           for u in "${urls[@]}"; do
-            result="$(curl -fsSL -r 0-0 --connect-timeout 15 --max-time 60 \
-              -A 'Mozilla/5.0 qgis-kylin-build' \
-              -o /dev/null -w '%{http_code} %{size_download}' "$u" 2>&1)"
+            result="$(curl -I -L -sS --connect-timeout 15 --max-time 60 \
+              -o /dev/null -w '%{http_code}' "$u" 2>&1)"
             rc=$?
             echo "url=$u rc=$rc result=$result"
           done
