@@ -246,16 +246,19 @@ fetch() {
     warn "  缓存归档损坏，删除: $dest"
     rm -f "$dest" "$dest.ok"
   fi
-  local url err
+  local url err rc size
   for url in "$@"; do
     err="${dest}.curl.err"
     : > "$err"
+    rc=0
+    size=0
     log "  下载 $url"
-    if curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 \
-         --speed-limit 10240 --speed-time 180 --max-time 3600 "$url" \
-         -o "${dest}.part" 2>"$err" \
-       && [[ -s "${dest}.part" ]] \
-       && [[ $(stat -c %s "${dest}.part") -gt 10000 ]]; then
+    curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 \
+      --speed-limit 10240 --speed-time 180 --max-time 3600 \
+      -A 'Mozilla/5.0 qgis-kylin-build' "$url" \
+      -o "${dest}.part" 2>"$err" || rc=$?
+    [[ -e "${dest}.part" ]] && size="$(stat -c %s "${dest}.part" 2>/dev/null || echo 0)"
+    if (( rc == 0 )) && (( size > 10000 )); then
       rm -f "$err"
       mv -f "${dest}.part" "$dest"
       if ! validate_archive "$dest"; then
@@ -266,7 +269,7 @@ fetch() {
       sha256sum "$dest" >> "$REPORT_DIR/deps-sources.sha256" 2>/dev/null || true
       return 0
     fi
-    warn "  下载失败: $url"
+    warn "  下载失败: $url (curl_rc=$rc, bytes=$size)"
     sed 's/^/    /' "$err" | tail -n 6 >&2 || true
     rm -f "$err" "${dest}.part"
   done
