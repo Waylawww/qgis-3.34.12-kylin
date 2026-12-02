@@ -73,13 +73,15 @@ if [[ "${FORCE_REBUILD_DEPS:-false}" == "true" ]]; then
   rm -f "$STAMPS"/*.ok
 fi
 
-DEPS_VERSION_SIG="qt-${QT_VERSION}-gdal-${GDAL_VERSION}"
+DEPS_VERSION_SIG="v2-qt-${QT_VERSION}-gdal-${GDAL_VERSION}"
 DEPS_VERSION_SIG_FILE="${STAMPS}/qgis-deps-version.sig"
 OLD_DEPS_VERSION_SIG="unset"
 [[ -f "$DEPS_VERSION_SIG_FILE" ]] && OLD_DEPS_VERSION_SIG="$(cat "$DEPS_VERSION_SIG_FILE")"
 if [[ "$OLD_DEPS_VERSION_SIG" != "$DEPS_VERSION_SIG" ]]; then
-  info "依赖版本签名变化：${OLD_DEPS_VERSION_SIG} -> ${DEPS_VERSION_SIG}，清理全部 stamp 后重建"
+  info "依赖版本签名变化：${OLD_DEPS_VERSION_SIG} -> ${DEPS_VERSION_SIG}，清理 stamp、源码缓存与旧版本入口后重建"
   rm -f "$STAMPS"/*.ok
+  rm -rf "$SRC/qt" "$SRC/gdal" "$BUILD/qt" "$BUILD/gdal"
+  rm -f "$DEPS_PREFIX/bin/qmake" "$DEPS_PREFIX/bin/gdalinfo" "$DEPS_PREFIX/bin/gdal-config"
   printf '%s\n' "$DEPS_VERSION_SIG" > "$DEPS_VERSION_SIG_FILE"
 fi
 
