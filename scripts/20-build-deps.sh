@@ -505,6 +505,14 @@ if [[ -f "$STAMPS/pyqt5.ok" ]] && \
          "$SRC/pyqt5" "$BUILD/pyqt5"
 fi
 
+# 上一轮因为 Python 3.7 关闭 GDAL Python 绑定写过禁用标记；现在 SWIG 已内置，
+# 该标记就是“需要重建 osgeo”的信号，不能让 gdal_py stamp 继续 CACHED 跳过。
+if [[ -f "${PY_SITE}/qgis-gdal-python-disabled.txt" ]]; then
+  info "D0: 发现 GDAL Python 绑定禁用标记，清理 gdal_py stamp 后重建 osgeo"
+  rm -f "$STAMPS/gdal_py.ok" "${PY_SITE}/qgis-gdal-python-disabled.txt"
+  rm -rf "$BUILD/gdal"
+fi
+
 # --- D1..Dn: 各依赖 -------------------------------------------------------
 dep_geos() {
   fetch_source GEOS "$GEOS_TARBALL" "$SRC/geos" CMakeLists.txt || return 1
@@ -519,58 +527,61 @@ dep_proj() {
     -DBUILD_PROJSYNC:BOOL=OFF || return 1
   [[ -f "$DEPS_PREFIX/include/proj.h" ]] && installed_lib libproj.so
 }
+dep_swig() {
+  fetch_source SWIG "$SWIG_TARBALL" "$SRC/swig" configure.ac || return 1
+  if [[ ! -f "$SRC/swig/configure" ]]; then
+    # GitHub tag archive 不含 autotools 生成的 configure；官方 release 包含。
+    (cd "$SRC/swig" && ./autogen.sh) || return 1
+  fi
+  mkdir -p "$BUILD/swig"
+  cd "$BUILD/swig" || return 1
+  "$SRC/swig/configure" --prefix="$DEPS_PREFIX" --without-pcre || return 1
+  make -j"$JOBS" || return 1
+  make install || return 1
+  "$DEPS_PREFIX/bin/swig" -version | grep -q "${SWIG_VERSION}"
+}
 dep_gdal() {
   fetch_source GDAL "$GDAL_TARBALL" "$SRC/gdal" CMakeLists.txt || return 1
-  local gdal_py_bindings="ON"
-  if [[ "$GDAL_VERSION" == 3.9* ]]; then
-    # GDAL 3.9.x 的 SWIG Python 绑定要求 Python >=3.8 + SWIG；A 设备为 Python 3.7.9，
-    # 且用户硬性要求只限定 GDAL 本体版本，因此关闭绑定，保留 libgdal/gdalinfo 3.9.3。
-    info "GDAL ${GDAL_VERSION} 在 Python 3.7 上关闭 Python 绑定（SWIG/Python>=3.8 不可用）"
-    gdal_py_bindings="OFF"
-  fi
+  [[ -x "$DEPS_PREFIX/bin/swig" ]] || { echo "ERROR: SWIG 未就绪"; return 1; }
+  local numpy_inc
+  numpy_inc="$(PYTHONPATH="$PY_SITE${PYTHONPATH:+:$PYTHONPATH}" python3 -c \
+    'import numpy; print(numpy.get_include())')" || return 1
+  info "GDAL ${GDAL_VERSION} 使用 Python 3.7.9 + 私有 SWIG ${SWIG_VERSION} 构建 osgeo 绑定"
   cmake_install gdal "$SRC/gdal" \
-    -DBUILD_PYTHON_BINDINGS:BOOL="$gdal_py_bindings" -DBUILD_JAVA_BINDINGS:BOOL=OFF \
+    -DBUILD_PYTHON_BINDINGS:BOOL=ON -DBUILD_JAVA_BINDINGS:BOOL=OFF \
     -DBUILD_CSHARP_BINDINGS:BOOL=OFF \
+    -DSWIG_EXECUTABLE:FILEPATH="$DEPS_PREFIX/bin/swig" \
+    -DPython_LOOKUP_VERSION:STRING="3.7.9" \
+    -DPython_EXECUTABLE:FILEPATH="$(command -v python3)" \
+    -DPython_NumPy_INCLUDE_DIRS:PATH="$numpy_inc" \
     -DGDAL_BUILD_OPTIONAL_DRIVERS:BOOL=OFF \
     -DOGR_BUILD_OPTIONAL_DRIVERS:BOOL=OFF \
     -DGDAL_USE_CURL:BOOL=OFF -DGDAL_USE_POSTGRESQL:BOOL=OFF \
     -DGDAL_USE_ZSTD:BOOL=OFF -DGDAL_USE_GEOTIFF:BOOL=OFF \
     -DPROJ_ROOT:PATH="$DEPS_PREFIX" || return 1
-  # 捆绑 GDAL Python 绑定（osgeo 模块）到私有 site-packages，版本对齐打包的
-  # GDAL 本体；GDAL 3.9.x 在 Python 3.7 上关闭绑定，必须同时清掉旧版本残留，
-  # 否则安装自测会误导入旧 osgeo 并报 libproj.so.25 / _gdal 缺失。
+  # 只接受本次 DEPS_PREFIX 生成的 osgeo；绝不回退到系统旧绑定。
   mkdir -p "$PY_SITE"
   local marker="${PY_SITE}/qgis-gdal-python-disabled.txt"
+  rm -f "$marker"
   rm -rf "$PY_SITE/osgeo"
   rm -f "$PY_SITE/gdal.py" "$PY_SITE/ogr.py" "$PY_SITE/osr.py" "$PY_SITE/gdalconst.py"
-  if [[ "$gdal_py_bindings" == "OFF" ]]; then
-    printf 'GDAL_PY_BINDINGS_DISABLED=1\nGDAL_VERSION=%s\n' "$GDAL_VERSION" > "$marker"
-    info "已清理旧 GDAL Python 绑定残留，并写入禁用标记: ${marker}"
-    [[ -x "$DEPS_PREFIX/bin/gdalinfo" ]] || installed_lib libgdal.so
-    return 0
-  fi
-  rm -f "$marker"
   local src=""
   for cand in "$DEPS_PREFIX/lib/python3.7/site-packages" \
-              "$DEPS_PREFIX/lib64/python3.7/site-packages" \
-              /usr/lib64/python3.7/site-packages \
-              /usr/local/lib64/python3.7/site-packages; do
+              "$DEPS_PREFIX/lib64/python3.7/site-packages"; do
     if [[ -d "$cand/osgeo" ]]; then src="$cand"; break; fi
   done
   if [[ -z "$src" ]]; then
-    warn "未找到 GDAL Python 绑定(osgeo)；processing/grassprovider 将缺少 osgeo。"
-    warn "构建机需安装 swig（10-probe-env.sh 已要求），并以 FORCE_REBUILD_DEPS=true 重跑。"
-    [[ -x "$DEPS_PREFIX/bin/gdalinfo" ]] || installed_lib libgdal.so
-    return 0
+    echo "ERROR: 未找到本次构建的 GDAL Python 绑定(osgeo)，processing/grassprovider 会加载失败"
+    return 1
   fi
   cp -a "$src/osgeo" "$PY_SITE/"
   for m in gdal.py ogr.py osr.py gdalconst.py; do
     [[ -f "$src/$m" ]] && cp -a "$src/$m" "$PY_SITE/"
   done
   LD_LIBRARY_PATH="$DEPS_PREFIX/lib:$DEPS_PREFIX/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    PYTHONPATH="$PY_SITE" python3 -c \
-    'from osgeo import gdal, ogr, osr; print("osgeo ok", gdal.__version__)' \
-    || { echo "ERROR: osgeo 导入失败（libgdal 版本不匹配？）"; return 1; }
+    GDAL_EXPECTED_VERSION="$GDAL_VERSION" PYTHONPATH="$PY_SITE" python3 -c \
+    'import os; from osgeo import gdal, ogr, osr; rel = gdal.VersionInfo("RELEASE_NAME"); assert os.environ["GDAL_EXPECTED_VERSION"] in rel or rel.startswith(os.environ["GDAL_EXPECTED_VERSION"]), rel; print("osgeo ok", rel)' \
+    || { echo "ERROR: osgeo 导入失败或版本不匹配（应为 ${GDAL_VERSION}）"; return 1; }
   [[ -x "$DEPS_PREFIX/bin/gdalinfo" ]] || installed_lib libgdal.so
 }
 dep_spatialindex() {
@@ -1058,7 +1069,8 @@ dep_qsci_py() {
 }
 
 for pair in "geos:dep_geos" "proj:dep_proj" "spatialindex:dep_spatialindex" \
-            "libzip:dep_libzip" "exiv2:dep_exiv2" "gdal_py:dep_gdal" \
+            "libzip:dep_libzip" "exiv2:dep_exiv2" "swig:dep_swig" \
+            "gdal_py:dep_gdal" \
             "qt:dep_qt" "qwt:dep_qwt" "qscintilla:dep_qscintilla" \
             "qca:dep_qca" "qtkeychain:dep_qtkeychain" \
             "sip:dep_sip" "pyqt5:dep_pyqt5" "qsci_py:dep_qsci_py" \
