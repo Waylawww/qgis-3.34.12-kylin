@@ -49,6 +49,7 @@ require_exact_version() {
 }
 require_exact_version QT_VERSION 5.15.13
 require_exact_version GDAL_VERSION 3.9.3
+detect_curl_bin
 
 JOBS="${QGIS_BUILD_JOBS:-6}"
 SRC="${CACHE_DIR}/src"
@@ -253,7 +254,7 @@ fetch() {
     rc=0
     size=0
     log "  下载 $url"
-    curl -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 \
+    "$CURL_BIN" -fsSL --retry 3 --retry-delay 3 --connect-timeout 20 \
       --speed-limit 10240 --speed-time 180 --max-time 3600 \
       -A 'Mozilla/5.0 qgis-kylin-build' "$url" \
       -o "${dest}.part" 2>"$err" || rc=$?

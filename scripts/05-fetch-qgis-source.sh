@@ -5,6 +5,7 @@
 set -Eeuo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 load_build_env
+detect_curl_bin
 
 CACHE_DIR="${CACHE_DIR:-${REPO_ROOT}/cache}"
 SRC_DIR="${WORK_DIR}/src/qgis-${QGIS_VERSION}"
@@ -43,7 +44,7 @@ else
       *.bz2) suffix=bz2 ;;
       *)     suffix=gz ;;
     esac
-    if curl -fsSL --retry 2 --connect-timeout 20 --max-time 900 "$url" -o "$tmp" \
+    if "$CURL_BIN" -fsSL --retry 2 --connect-timeout 20 --max-time 900 "$url" -o "$tmp" \
        && [[ -s "$tmp" ]] && [[ $(stat -c %s "$tmp") -gt 10000000 ]]; then
       if [[ "$suffix" == "gz" ]]; then
         tar -tzf "$tmp" >/dev/null 2>&1 || { warn "tar 校验失败: ${url}"; continue; }

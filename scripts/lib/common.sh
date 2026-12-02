@@ -35,6 +35,25 @@ need_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "缺少命令: $1  ($2)"
 }
 
+# 麒麟 A 设备存在 /usr/local/bin/curl(8.23) 错链系统 libcurl(7.71) 的问题：
+# `curl --version` 正常，但实际请求报 curl_global_trace 未定义。下载前必须选
+# 一个能真正完成 HTTPS 请求的 curl；优先系统 /usr/bin/curl。
+detect_curl_bin() {
+  local c
+  [[ -n "${CURL_BIN:-}" ]] && return 0
+  for c in /usr/bin/curl /bin/curl "$(command -v curl || true)"; do
+    [[ -n "$c" && -x "$c" ]] || continue
+    if "$c" -I -L -sS --connect-timeout 10 --max-time 30 \
+         -o /dev/null https://api.github.com >/dev/null 2>&1; then
+      CURL_BIN="$c"
+      export CURL_BIN
+      log "使用可用 curl: ${CURL_BIN}"
+      return 0
+    fi
+  done
+  die "未找到可正常发起 HTTPS 请求的 curl；请检查 /usr/bin/curl 与 libcurl 兼容性"
+}
+
 load_env() {
   local f="$1"
   [[ -f "${f}" ]] || die "缺少文件 ${f}；请先运行 scripts/probe-kylin.py --write 或阅读 docs/CONFIRM.md"
