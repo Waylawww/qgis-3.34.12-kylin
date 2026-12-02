@@ -534,10 +534,18 @@ dep_swig() {
     (cd "$SRC/swig" && ./autogen.sh) || return 1
   fi
   mkdir -p "$BUILD/swig"
-  cd "$BUILD/swig" || return 1
-  "$SRC/swig/configure" --prefix="$DEPS_PREFIX" --without-pcre || return 1
-  make -j"$JOBS" || return 1
-  make install || return 1
+  (
+    # build.env 会导出 TARGET_ARCH=x86_64；SWIG 4.0.2 的 CCache Makefile
+    # 会把它当成裸 CFLAGS 拼进 gcc 命令行，导致 "x86_64: linker input file
+    # not found"。这里显式覆盖 CFLAGS/CXXFLAGS，不重编 Qt。
+    unset TARGET_ARCH
+    export CFLAGS="-O2 -pipe"
+    export CXXFLAGS="-O2 -pipe"
+    cd "$BUILD/swig" || exit 1
+    "$SRC/swig/configure" --prefix="$DEPS_PREFIX" --without-pcre || exit 1
+    make -j"$JOBS" || exit 1
+    make install || exit 1
+  ) || return 1
   "$DEPS_PREFIX/bin/swig" -version | grep -q "${SWIG_VERSION}"
 }
 dep_gdal() {

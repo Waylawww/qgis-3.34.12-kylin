@@ -188,6 +188,25 @@ fi
 # 改为把 expat 复制进 DEPS_PREFIX（其 lib 一定会被 find_library 搜索），
 # 让 FindEXPAT 经 CMAKE_PREFIX_PATH 自动探测，最稳。
 EXPAT_HINTS=()
+
+# QGIS 的 FindGSL 偶尔不会沿 CMAKE_PREFIX_PATH 找到 sysroot 里的 gsl-devel
+# （同一台 runner 上曾前后表现不一致）。这里只传真实存在的头文件与库，
+# 避免 again 触发配置期 "Could NOT find GSL"；不需要也不应该重编 Qt。
+GSL_HINTS=()
+_gsl_inc="${SYSROOT}/usr/include"
+_gsl_lib="$(find -L "${SYSROOT}/usr/lib64" "${DEPS_PREFIX}/lib" -maxdepth 1 -name 'libgsl.so*' -type f -print -quit 2>/dev/null || true)"
+_gsl_cblas_lib="$(find -L "${SYSROOT}/usr/lib64" "${DEPS_PREFIX}/lib" -maxdepth 1 -name 'libgslcblas.so*' -type f -print -quit 2>/dev/null || true)"
+if [[ -f "${_gsl_inc}/gsl/gsl_version.h" && -n "$_gsl_lib" && -n "$_gsl_cblas_lib" ]]; then
+  GSL_HINTS=(
+    -DGSL_INCLUDE_DIR:PATH="${_gsl_inc}"
+    -DGSL_LIBRARY:FILEPATH="${_gsl_lib}"
+    -DGSL_CBLAS_LIBRARY:FILEPATH="${_gsl_cblas_lib}"
+  )
+  log "GSL hints: ${_gsl_inc} + ${_gsl_lib} + ${_gsl_cblas_lib}"
+else
+  warn "sysroot/DEPS_PREFIX 的 GSL 头文件或不版本化库不全，不传 GSL_* 提示"
+fi
+
 log "前置修正完成，开始 CMake 配置（完整日志: ${LOG}/qgis-cmake.log）"
 
 # --- EXPAT 诊断（打到 stdout，便于在 job 日志里直接看）---
@@ -230,7 +249,7 @@ CMAKE_ARGS=(
   -DPYQT5_MOD_DIR:PATH="$PY_SITE/PyQt5" \
   -DPYQT5_SIP_DIR:PATH="$PY_SITE/PyQt5/bindings" \
 )
-CMAKE_ARGS+=( ${PROTOBUF_HINTS[@]+"${PROTOBUF_HINTS[@]}"} ${EXPAT_HINTS[@]+"${EXPAT_HINTS[@]}"} )
+CMAKE_ARGS+=( ${PROTOBUF_HINTS[@]+"${PROTOBUF_HINTS[@]}"} ${EXPAT_HINTS[@]+"${EXPAT_HINTS[@]}"} ${GSL_HINTS[@]+"${GSL_HINTS[@]}"} )
 
 # --- QGIS 3.34 已知缺陷：WITH_3D=ON + WITH_COPC=OFF 无法编译 ----------------
 # src/3d/CMakeLists.txt 无条件编译 qgsvirtualpointcloudentity_p.cpp，而它
