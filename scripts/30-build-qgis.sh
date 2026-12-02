@@ -408,6 +408,16 @@ fi
 # SIP/PyQt5 的 Python 包
 if [[ -d "${DEPS_PREFIX}/lib/python3.7" ]]; then
   cp -a "${DEPS_PREFIX}/lib/python3.7" "${DEPS_STAGE}/lib/"
+  # GDAL 3.9.x 在 Python 3.7 上关闭绑定；即使 deps 前缀里混入旧 osgeo，
+  # 打包时也按禁用标记剔掉，避免 RPM 内再次出现 libproj.so.25 / _gdal 错配。
+  if grep -qx 'GDAL_PY_BINDINGS_DISABLED=1' \
+      "${PY_SITE}/qgis-gdal-python-disabled.txt" 2>/dev/null; then
+    rm -rf "${DEPS_STAGE}/lib/python3.7/site-packages/osgeo"
+    rm -f "${DEPS_STAGE}/lib/python3.7/site-packages/gdal.py" \
+          "${DEPS_STAGE}/lib/python3.7/site-packages/ogr.py" \
+          "${DEPS_STAGE}/lib/python3.7/site-packages/osr.py" \
+          "${DEPS_STAGE}/lib/python3.7/site-packages/gdalconst.py"
+  fi
 fi
 # Qt 插件与 QML，以及 PROJ/GDAL/QSCI 数据
 for d in plugins qml translations mkspecs; do

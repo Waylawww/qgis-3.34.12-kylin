@@ -519,9 +519,19 @@ dep_gdal() {
     -DGDAL_USE_ZSTD:BOOL=OFF -DGDAL_USE_GEOTIFF:BOOL=OFF \
     -DPROJ_ROOT:PATH="$DEPS_PREFIX" || return 1
   # 捆绑 GDAL Python 绑定（osgeo 模块）到私有 site-packages，版本对齐打包的
-  # GDAL 本体；GDAL 3.9.x 在 Python 3.7 上跳过该步骤。
-  # 绑定本身链的是本次编出的 libgdal.so.30，随 deps 前缀一起打进 RPM。
+  # GDAL 本体；GDAL 3.9.x 在 Python 3.7 上关闭绑定，必须同时清掉旧版本残留，
+  # 否则安装自测会误导入旧 osgeo 并报 libproj.so.25 / _gdal 缺失。
   mkdir -p "$PY_SITE"
+  local marker="${PY_SITE}/qgis-gdal-python-disabled.txt"
+  rm -rf "$PY_SITE/osgeo"
+  rm -f "$PY_SITE/gdal.py" "$PY_SITE/ogr.py" "$PY_SITE/osr.py" "$PY_SITE/gdalconst.py"
+  if [[ "$gdal_py_bindings" == "OFF" ]]; then
+    printf 'GDAL_PY_BINDINGS_DISABLED=1\nGDAL_VERSION=%s\n' "$GDAL_VERSION" > "$marker"
+    info "已清理旧 GDAL Python 绑定残留，并写入禁用标记: ${marker}"
+    [[ -x "$DEPS_PREFIX/bin/gdalinfo" ]] || installed_lib libgdal.so
+    return 0
+  fi
+  rm -f "$marker"
   local src=""
   for cand in "$DEPS_PREFIX/lib/python3.7/site-packages" \
               "$DEPS_PREFIX/lib64/python3.7/site-packages" \

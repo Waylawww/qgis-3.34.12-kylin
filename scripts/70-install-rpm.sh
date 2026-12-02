@@ -168,10 +168,19 @@ pyqgis_smoke() {
 # 校验桌面插件运行期依赖是否真的随包打进私有 site-packages，避免再出现
 # "No module named 'psycopg2'/'osgeo'/..." 这类只在真机打开 QGIS 才暴露的坑。
 plugin_py_deps() {
-  LD_LIBRARY_PATH="${DEPS}/lib:${DEPS}/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
-    PYTHONPATH="${DEPS}/lib/python3.7/site-packages:${PREFIX}/share/qgis/python${PYTHONPATH:+:${PYTHONPATH}}" \
-    python3 -c 'import psycopg2, numpy, owslib, lxml, yaml, pygments, osgeo; print("plugin py deps ok")' \
-    || return 1
+  local marker="${DEPS}/lib/python3.7/site-packages/qgis-gdal-python-disabled.txt"
+  if grep -qx 'GDAL_PY_BINDINGS_DISABLED=1' "$marker" 2>/dev/null; then
+    echo "GDAL Python bindings disabled by build; skip osgeo import"
+    LD_LIBRARY_PATH="${DEPS}/lib:${DEPS}/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+      PYTHONPATH="${DEPS}/lib/python3.7/site-packages:${PREFIX}/share/qgis/python${PYTHONPATH:+:${PYTHONPATH}}" \
+      python3 -c 'import psycopg2, numpy, owslib, lxml, yaml, pygments; print("plugin py deps ok (GDAL Python bindings disabled)")' \
+      || return 1
+  else
+    LD_LIBRARY_PATH="${DEPS}/lib:${DEPS}/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+      PYTHONPATH="${DEPS}/lib/python3.7/site-packages:${PREFIX}/share/qgis/python${PYTHONPATH:+:${PYTHONPATH}}" \
+      python3 -c 'import psycopg2, numpy, owslib, lxml, yaml, pygments, osgeo; print("plugin py deps ok")' \
+      || return 1
+  fi
 }
 
 echo "== 运行自测 =="
