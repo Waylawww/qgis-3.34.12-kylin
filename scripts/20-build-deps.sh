@@ -503,8 +503,15 @@ dep_proj() {
 }
 dep_gdal() {
   fetch_source GDAL "$GDAL_TARBALL" "$SRC/gdal" CMakeLists.txt || return 1
+  local gdal_py_bindings="ON"
+  if [[ "$GDAL_VERSION" == 3.9* ]]; then
+    # GDAL 3.9.x 的 SWIG Python 绑定要求 Python >=3.8 + SWIG；A 设备为 Python 3.7.9，
+    # 且用户硬性要求只限定 GDAL 本体版本，因此关闭绑定，保留 libgdal/gdalinfo 3.9.3。
+    info "GDAL ${GDAL_VERSION} 在 Python 3.7 上关闭 Python 绑定（SWIG/Python>=3.8 不可用）"
+    gdal_py_bindings="OFF"
+  fi
   cmake_install gdal "$SRC/gdal" \
-    -DBUILD_PYTHON_BINDINGS:BOOL=ON -DBUILD_JAVA_BINDINGS:BOOL=OFF \
+    -DBUILD_PYTHON_BINDINGS:BOOL="$gdal_py_bindings" -DBUILD_JAVA_BINDINGS:BOOL=OFF \
     -DBUILD_CSHARP_BINDINGS:BOOL=OFF \
     -DGDAL_BUILD_OPTIONAL_DRIVERS:BOOL=OFF \
     -DOGR_BUILD_OPTIONAL_DRIVERS:BOOL=OFF \
@@ -512,8 +519,7 @@ dep_gdal() {
     -DGDAL_USE_ZSTD:BOOL=OFF -DGDAL_USE_GEOTIFF:BOOL=OFF \
     -DPROJ_ROOT:PATH="$DEPS_PREFIX" || return 1
   # 捆绑 GDAL Python 绑定（osgeo 模块）到私有 site-packages，版本对齐打包的
-  # GDAL 3.5.3，确保运行期 processing/grassprovider 插件能 `import osgeo`，
-  # 且不会加载两套 libgdal（避免 ABI 冲突导致 QGIS 崩溃）。
+  # GDAL 本体；GDAL 3.9.x 在 Python 3.7 上跳过该步骤。
   # 绑定本身链的是本次编出的 libgdal.so.30，随 deps 前缀一起打进 RPM。
   mkdir -p "$PY_SITE"
   local src=""
