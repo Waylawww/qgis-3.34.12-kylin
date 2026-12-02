@@ -349,7 +349,11 @@ fi
 
 # 配置签名：参数不变就复用已有构建目录，保留增量编译结果。
 # QGIS 全量编译即使 -j8 也要 2~3 小时；安装 / rpmbuild 阶段失败时不该从头再编。
-_cfg_sig="$(printf '%s\n' "${CMAKE_ARGS[@]}" | sha256sum | awk '{print $1}')"
+# 但 Qt/GDAL 硬性版本变化必须让 Python 绑定和链接产物跟着重建，不能只按
+# CMAKE_ARGS 复用旧 build 目录，否则 PyQt5 仍可能带着旧 Qt 版本通过自测。
+_expected_qt="$(grep -E '^QT_VERSION=' "${REPO_ROOT}/scripts/deps/versions.env" | cut -d= -f2 || true)"
+_expected_gdal="$(grep -E '^GDAL_VERSION=' "${REPO_ROOT}/scripts/deps/versions.env" | cut -d= -f2 || true)"
+_cfg_sig="$({ printf '%s\n' "${CMAKE_ARGS[@]}"; printf 'QT_VERSION=%s\nGDAL_VERSION=%s\n' "$_expected_qt" "$_expected_gdal"; } | sha256sum | awk '{print $1}')"
 if [[ -f "${QGIS_BUILD}/CMakeCache.txt" && -f "${QGIS_BUILD}/.cfg-sig" \
       && "$(cat "${QGIS_BUILD}/.cfg-sig" 2>/dev/null)" == "$_cfg_sig" ]]; then
   log "复用构建目录 ${QGIS_BUILD}（cmake 参数签名一致），保留增量编译"

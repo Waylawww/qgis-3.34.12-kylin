@@ -119,6 +119,25 @@ else
 fi
 export QGIS_GUI_MODE="${GUI_MODE}"
 
+gui_qt_version_ok() {
+  local expected
+  expected="$(grep -E '^QT_VERSION=' "${REPO_ROOT}/scripts/deps/versions.env" | cut -d= -f2 || true)"
+  [[ -n "${expected}" ]] || return 1
+  python3 - "${expected}" "${EVID}/gui-xcb.json" <<'PY'
+import json
+import sys
+
+expected, path = sys.argv[1:3]
+with open(path, encoding="utf-8") as handle:
+    data = json.load(handle)
+actual = data.get("qt_version")
+if data.get("mode") == "gui" and actual != expected:
+    print("GUI Qt version mismatch: got %s, expected %s" % (actual, expected), file=sys.stderr)
+    sys.exit(1)
+print("GUI Qt version: %s (expected %s; mode=%s)" % (actual or "n/a", expected, data.get("mode")))
+PY
+}
+
 gui_xcb_smoke() {
   local mode="probe"
   if [[ -n "${XDISPLAY}" ]]; then mode="gui"; fi
@@ -128,7 +147,8 @@ gui_xcb_smoke() {
       --json "${EVID}/gui-xcb.json" \
       --shot "${EVID}/gui-xcb.png" || return 1
   python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1],encoding="utf-8"))["status"] == "PASS" else 1)' \
-    "${EVID}/gui-xcb.json"
+    "${EVID}/gui-xcb.json" || return 1
+  gui_qt_version_ok
 }
 
 rpm_installed()      { rpm -q qgis; }

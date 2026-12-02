@@ -220,6 +220,20 @@ setup_flags() {
   export CMAKE_INSTALL_RPATH="$DEPS_PREFIX/lib;$DEPS_PREFIX/lib64;${GCC_LIBDIR};${SYSROOT}/usr/lib64"
 }
 
+# PyQt5 绑定必须和本次钉死的 Qt 版本一致。旧 PyQt5 若是对系统 Qt 5.15.2
+# 编译的，即使 LD_LIBRARY_PATH 指到私有 Qt，QtCore.QT_VERSION_STR 仍是 5.15.2，
+# 会让运行期 Qt 版本不满足硬性要求；这里按真实 import 结果判定，而不是只看 stamp。
+pyqt5_qt_version() {
+  PYTHONPATH="$PY_SITE${PYTHONPATH:+:$PYTHONPATH}" \
+  LD_LIBRARY_PATH="${GCC_LIBDIR:+${GCC_LIBDIR}:}$DEPS_PREFIX/lib:$DEPS_PREFIX/lib64:${SYSROOT}/usr/lib64:${LD_LIBRARY_PATH:-}" \
+    python3 -c 'from PyQt5 import QtCore; print(QtCore.QT_VERSION_STR)' 2>/dev/null
+}
+pyqt5_qt_version_ok() {
+  local v
+  v="$(pyqt5_qt_version)" || return 1
+  [[ "$v" == "${QT_VERSION:-}" ]]
+}
+
 # 只靠 ">100000 bytes" 判断下载成功是不够的：连接提前关闭会留下半个归档，
 # 解压出来没有 CMakeLists.txt。用压缩流自检，并留 .ok 标记避免每轮重检。
 validate_archive() {
@@ -478,13 +492,17 @@ fi
 # 预编译 pyrcc.abi3.so —— 那个 .so 把 operator delete 等符号版本化成了 Qt_5，
 # 在系统 libQt5Core.so.5 / libstdc++ 下加载即报
 # “symbol _ZdlPvm version Qt_5 not defined”。这里只要 pyrcc5 能真正 import 即可。
+_pyqt5_qt_now="$(pyqt5_qt_version || true)"
 if [[ -f "$STAMPS/pyqt5.ok" ]] && \
    { [[ ! -x "$DEPS_PREFIX/bin/pyrcc5" ]] || \
-     ! PYTHONPATH="$PY_SITE${PYTHONPATH:+:$PYTHONPATH}" python3 -c 'import PyQt5.pyrcc_main' >/dev/null 2>&1; }; then
-  log "D0: PyQt5 pyrcc5 不可用（wheel 预编译 .so 与系统 Qt 符号不兼容），清理后从源码重建"
-  rm -f "$STAMPS/pyqt5.ok"
-  rm -f "$PY_SITE/PyQt5/pyrcc.abi3.so" "$PY_SITE/PyQt5/pyrcc_main.py"
-  rm -rf "$DEPS_PREFIX/lib/pyqt5-qt5"
+     ! PYTHONPATH="$PY_SITE${PYTHONPATH:+:$PYTHONPATH}" python3 -c 'import PyQt5.pyrcc_main' >/dev/null 2>&1 || \
+     [[ "$_pyqt5_qt_now" != "$QT_VERSION" ]]; }; then
+  log "D0: PyQt5 pyrcc5 不可用或 Qt 版本不匹配（${_pyqt5_qt_now:-<unset>} != ${QT_VERSION}），清理后从源码重建"
+  rm -f "$STAMPS/pyqt5.ok" "$STAMPS/qsci_py.ok"
+  rm -f "$DEPS_PREFIX/bin/pyrcc5" "$DEPS_PREFIX/bin/pyuic5"
+  rm -rf "$PY_SITE/PyQt5" "$PY_SITE"/PyQt5-*.dist-info \
+         "$DEPS_PREFIX/share/sip/PyQt5" "$DEPS_PREFIX/lib/pyqt5-qt5" \
+         "$SRC/pyqt5" "$BUILD/pyqt5"
 fi
 
 # --- D1..Dn: 各依赖 -------------------------------------------------------
@@ -907,8 +925,10 @@ pyqt5_ready() {
   [[ -x "$DEPS_PREFIX/bin/pyrcc5" ]] || return 1
   PYTHONPATH="$PY_SITE${PYTHONPATH:+:$PYTHONPATH}" python3 -c \
     'import PyQt5.pyrcc_main' >/dev/null 2>&1 || return 1
+  # 必须确认绑定实际链接的 Qt 就是钉死版本；否则运行期仍会报告系统 Qt 5.15.2。
+  pyqt5_qt_version_ok || return 1
   PYTHONPATH="$PY_SITE${PYTHONPATH:+:$PYTHONPATH}" python3 -c \
-    'from PyQt5 import QtCore; print("PyQt5", QtCore.PYQT_VERSION_STR)'
+    'from PyQt5 import QtCore; print("PyQt5", QtCore.PYQT_VERSION_STR, "Qt", QtCore.QT_VERSION_STR)'
 }
 
 dep_pyqt5() {
