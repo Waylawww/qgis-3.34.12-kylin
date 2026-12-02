@@ -82,6 +82,11 @@ jobs:
         run: |
           set +e
           curl --version | head -n 2
+          echo '--- proxy env ---'
+          env | grep -iE '^(http|https|all|no)_proxy=' || true
+          echo '--- bare curl test ---'
+          curl -v https://api.github.com -o /dev/null 2>&1 | tail -n 40
+          echo "bare_curl_rc=${PIPESTATUS[0]}"
           urls=(
             'https://mirrors.aliyun.com/qt/archive/qt/5.15/5.15.13/single/qt-everywhere-opensource-src-5.15.13.tar.xz'
             'https://repo.huaweicloud.com/qt/archive/qt/5.15/5.15.13/single/qt-everywhere-opensource-src-5.15.13.tar.xz'
