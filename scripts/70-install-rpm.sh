@@ -196,9 +196,12 @@ plugin_py_deps() {
       python3 -c 'import psycopg2, numpy, owslib, lxml, yaml, pygments; print("plugin py deps ok (GDAL Python bindings disabled)")' \
       || return 1
   else
+    # osgeo 恢复后必须真的把 processing / grassprovider 导一遍：用户真机报的
+    # ModuleNotFoundError 就是在 QGIS 插件 classFactory() 里触发的，只 import
+    # osgeo 仍可能漏掉插件路径或 QGIS_PREFIX_PATH 相关问题。
     LD_LIBRARY_PATH="${DEPS}/lib:${DEPS}/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
-      PYTHONPATH="${DEPS}/lib/python3.7/site-packages:${PREFIX}/share/qgis/python${PYTHONPATH:+:${PYTHONPATH}}" \
-      python3 -c 'import psycopg2, numpy, owslib, lxml, yaml, pygments, osgeo; print("plugin py deps ok")' \
+      PYTHONPATH="${DEPS}/lib/python3.7/site-packages:${PREFIX}/share/qgis/python:${PREFIX}/share/qgis/python/plugins${PYTHONPATH:+:${PYTHONPATH}}" \
+      python3 -c 'import psycopg2, numpy, owslib, lxml, yaml, pygments, osgeo, processing, grassprovider; print("plugin py deps ok")' \
       || return 1
   fi
 }
