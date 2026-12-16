@@ -201,7 +201,7 @@ plugin_py_deps() {
     # osgeo 仍可能漏掉插件路径或 QGIS_PREFIX_PATH 相关问题。
     LD_LIBRARY_PATH="${DEPS}/lib:${DEPS}/lib64${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
       PYTHONPATH="${DEPS}/lib/python3.7/site-packages:${PREFIX}/share/qgis/python:${PREFIX}/share/qgis/python/plugins${PYTHONPATH:+:${PYTHONPATH}}" \
-      python3 -c 'import psycopg2, numpy, owslib, lxml, yaml, pygments, osgeo, processing, grassprovider; from osgeo import ogr; assert ogr.GetDriverByName("OpenFileGDB"), "OpenFileGDB driver missing"; print("plugin py deps ok")' \
+      python3 -c 'import psycopg2, numpy, owslib, lxml, yaml, pygments, osgeo, processing, grassprovider; from osgeo import ogr; names = ("OpenFileGDB", "AVCBin", "UK .NTF", "TIGER"); assert all(ogr.GetDriverByName(n) for n in names), "directory driver missing"; print("plugin py deps ok")' \
       || return 1
   fi
 }
