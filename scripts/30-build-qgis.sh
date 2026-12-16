@@ -418,14 +418,15 @@ for src_lib in lib lib64; do
   fi
 done
 # QGIS core 链接了 sysroot 里的 libprotobuf.so.25 / libprotobuf-lite.so.25
-# （vector tiles）与 libgsl.so.25 / libgslcblas.so.0（analysis），这些库不在
+# （vector tiles）与 libgsl.so.25 / libgslcblas.so.0（analysis）；当前
+# libgdal.so.35 还带有 freexl_* 未解析符号，需要 libfreexl.so.1。这些库不在
 # $DEPS_PREFIX 下；必须随 RPM 安装，否则包装后 ldd -r 会报 not found。
 if [[ -d "${SYSROOT}/usr/lib64" ]]; then
   find "${SYSROOT}/usr/lib64" -maxdepth 1 \
     \( -name 'libprotobuf.so.*' -o -name 'libprotobuf-lite.so.*' \
        -o -name 'libprotoc.so.*' \
        -o -name 'libgsl.so.*' -o -name 'libgslcblas.so.*' \
-       -o -name 'libexpat.so.*' \) \
+       -o -name 'libexpat.so.*' -o -name 'libfreexl.so.*' \) \
     -exec cp -a {} "${DEPS_STAGE}/lib/" \;
 fi
 # SIP/PyQt5 的 Python 包
