@@ -513,6 +513,17 @@ if [[ -f "${PY_SITE}/qgis-gdal-python-disabled.txt" ]]; then
   rm -rf "$BUILD/gdal"
 fi
 
+# 2026-12-16 真机反馈：QGIS“添加矢量图层 → 目录”类型下拉为空，根因是此前
+# 为缩短构建把 OGR optional drivers 全关了，OpenFileGDB/UK_NTF2/TIGER 等
+# 目录型驱动没有编进 libgdal。这里按真实 ogrinfo --formats 判定，缺则重建。
+if [[ -f "$STAMPS/gdal_py.ok" ]] && \
+   ! LD_LIBRARY_PATH="$DEPS_PREFIX/lib:$DEPS_PREFIX/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+       "$DEPS_PREFIX/bin/ogrinfo" --formats 2>/dev/null | grep -qi 'OpenFileGDB'; then
+  info "D0: GDAL 缺少 OpenFileGDB 目录驱动，清理 gdal_py stamp 后重建可选驱动"
+  rm -f "$STAMPS/gdal_py.ok"
+  rm -rf "$BUILD/gdal"
+fi
+
 # --- D1..Dn: 各依赖 -------------------------------------------------------
 dep_geos() {
   fetch_source GEOS "$GEOS_TARBALL" "$SRC/geos" CMakeLists.txt || return 1
@@ -562,8 +573,9 @@ dep_gdal() {
     -DPython_LOOKUP_VERSION:STRING="3.7.9" \
     -DPython_EXECUTABLE:FILEPATH="$(command -v python3)" \
     -DPython_NumPy_INCLUDE_DIRS:PATH="$numpy_inc" \
-    -DGDAL_BUILD_OPTIONAL_DRIVERS:BOOL=OFF \
-    -DOGR_BUILD_OPTIONAL_DRIVERS:BOOL=OFF \
+    -DGDAL_BUILD_OPTIONAL_DRIVERS:BOOL=ON \
+    -DOGR_BUILD_OPTIONAL_DRIVERS:BOOL=ON \
+    -DOGR_ENABLE_DRIVER_OPENFILEGDB:BOOL=ON \
     -DGDAL_USE_CURL:BOOL=OFF -DGDAL_USE_POSTGRESQL:BOOL=OFF \
     -DGDAL_USE_ZSTD:BOOL=OFF -DGDAL_USE_GEOTIFF:BOOL=OFF \
     -DPROJ_ROOT:PATH="$DEPS_PREFIX" || return 1
@@ -588,8 +600,8 @@ dep_gdal() {
   done
   LD_LIBRARY_PATH="$DEPS_PREFIX/lib:$DEPS_PREFIX/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     GDAL_EXPECTED_VERSION="$GDAL_VERSION" PYTHONPATH="$PY_SITE" python3 -c \
-    'import os; from osgeo import gdal, ogr, osr; rel = gdal.VersionInfo("RELEASE_NAME"); assert os.environ["GDAL_EXPECTED_VERSION"] in rel or rel.startswith(os.environ["GDAL_EXPECTED_VERSION"]), rel; print("osgeo ok", rel)' \
-    || { echo "ERROR: osgeo 导入失败或版本不匹配（应为 ${GDAL_VERSION}）"; return 1; }
+    'import os; from osgeo import gdal, ogr, osr; rel = gdal.VersionInfo("RELEASE_NAME"); assert os.environ["GDAL_EXPECTED_VERSION"] in rel or rel.startswith(os.environ["GDAL_EXPECTED_VERSION"]), rel; assert ogr.GetDriverByName("OpenFileGDB"), "OpenFileGDB driver missing"; print("osgeo ok", rel, "OpenFileGDB ok")' \
+    || { echo "ERROR: osgeo 导入失败、版本不匹配或 OpenFileGDB 驱动缺失（应为 ${GDAL_VERSION}）"; return 1; }
   [[ -x "$DEPS_PREFIX/bin/gdalinfo" ]] || installed_lib libgdal.so
 }
 dep_spatialindex() {
